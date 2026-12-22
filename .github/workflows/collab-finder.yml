@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]      # run once when the code changes
   schedule:
-    - cron: "30 3 * * 1"  # every Monday, 9:00am IST
+    - cron: "30 3 * * *"  # every day, 9:00am IST
 
 permissions:
   contents: write
