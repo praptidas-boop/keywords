@@ -71,6 +71,7 @@
   .fnote{color:var(--muted);font-size:11.5px;line-height:1.5}
   .hbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   .hbtns button.primary{background:#1d3a63;border-color:#2a5a9e;color:#dbe9ff}
+  .hbtns button.on{background:#12301f;border-color:#1f5c37;color:#7ee2a8}
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);
     background:#1e2330;border:1px solid var(--line);color:var(--text);padding:10px 16px;
     border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.18s;max-width:80vw}
@@ -90,8 +91,11 @@
       </span>
     </div>
     <div class="filters" id="filters">
-      <div class="fnote">Paste this at the end of any search to push Ditto's competitors out and leave the blogs. Tap a chip to copy just that one.</div>
-      <div class="hbtns"><button class="primary" id="cpall" type="button">Copy all 20 filters</button></div>
+      <div class="fnote">Every copy already ends with all 20 competitor exclusions. India only adds <b>site:.in</b>, so the results stay on Indian domains. Tap a chip to copy just that one.</div>
+      <div class="hbtns">
+        <button class="primary" id="cpall" type="button">Copy all 21 filters</button>
+        <button id="itog" type="button" class="on">India only · on</button>
+      </div>
       <div class="chips" id="chips"></div>
     </div>
   </header>
@@ -118,7 +122,22 @@ const EXCL = ["nyvo.in","beshak.org","policyx.com","oneassure.in","insurancedekh
   "starhealth.in","tataaig.com","hdfclife.com","axismaxlife.com","sbilife.co.in","careinsurance.com",
   "manipalcigna.com","icicilombard.com","sbigeneral.in"];
 const EXCL_STR = EXCL.map(d => "-site:" + d).join(" ");
-const opFor = k => k + " " + EXCL_STR;
+// India only: site:.in keeps Google on Indian domains (.in, .co.in, .org.in all end in .in).
+// It is a filter like the others, so it rides along on every copy unless she switches it off.
+const INDIA = "site:.in";
+const STORE_INDIA = "ditto.india.v1";
+let indiaOn = true;
+try { if (localStorage.getItem(STORE_INDIA) === "0") indiaOn = false; } catch (e) {}
+const filterStr = () => (indiaOn ? INDIA + " " : "") + EXCL_STR;
+const opFor = k => k + " " + filterStr();
+function paintIndia(){
+  const n = EXCL.length + (indiaOn ? 1 : 0);
+  const b = document.getElementById("itog");
+  b.textContent = "India only · " + (indiaOn ? "on" : "off");
+  b.classList.toggle("on", indiaOn);
+  document.getElementById("fbtn").textContent = "Filters · " + n;
+  document.getElementById("cpall").textContent = "Copy all " + n + " filters";
+}
 
 let KEYS = [], CATS = [], used = {}, shown = 0;
 
@@ -178,9 +197,9 @@ function sectionHTML(h){
         '<div class="top"><label><input type="checkbox"' + (used[k] ? " checked" : "") + '>' +
         '<span class="kw">' + safe + '</span></label>' +
         '<span class="tag ' + c + '">' + (NAMES[c] || c) + '</span></div>' +
-        '<button class="op" type="button" data-op="1" title="Copy with all 20 filters"><span>' + safe +
-        '</span> <span class="s">-site:' + EXCL[0] + ' -site:' + EXCL[1] + ' +' + (EXCL.length - 2) +
-        ' more</span></button>' +
+        '<button class="op" type="button" data-op="1" title="Copy with all ' + (EXCL.length + (indiaOn ? 1 : 0)) + ' filters"><span>' + safe +
+        '</span> <span class="s">' + (indiaOn ? 'site:.in ' : '') + '-site:' + EXCL[0] + ' -site:' + EXCL[1] +
+        ' +' + (EXCL.length - 2) + ' more</span></button>' +
       '</li>');
   }
   const from = EPOCH + h * 3600000;
@@ -246,13 +265,28 @@ document.getElementById("list").addEventListener("click", e => {
 });
 
 const chipsEl = document.getElementById("chips");
-chipsEl.innerHTML = EXCL.map(d => '<button class="chip" type="button" data-d="' + d + '">-site:' + d + '</button>').join("");
+chipsEl.innerHTML = '<button class="chip" type="button" data-india="1">site:.in · India only</button>' +
+  EXCL.map(d => '<button class="chip" type="button" data-d="' + d + '">-site:' + d + '</button>').join("");
 chipsEl.addEventListener("click", e => {
   const c = e.target.closest(".chip");
-  if (c) copy("-site:" + c.dataset.d, "Copied -site:" + c.dataset.d);
+  if (!c) return;
+  if (c.dataset.india) copy(INDIA, "Copied site:.in");
+  else copy("-site:" + c.dataset.d, "Copied -site:" + c.dataset.d);
 });
 document.getElementById("fbtn").onclick = () => document.getElementById("filters").classList.toggle("open");
-document.getElementById("cpall").onclick = () => copy(EXCL_STR, "Copied all 20 filters");
+document.getElementById("cpall").onclick = () => copy(filterStr(), "Copied all " + (EXCL.length + (indiaOn ? 1 : 0)) + " filters");
+document.getElementById("itog").onclick = () => {
+  indiaOn = !indiaOn;
+  try { localStorage.setItem(STORE_INDIA, indiaOn ? "1" : "0"); } catch (e) {}
+  paintIndia();
+  const h = lastHour();
+  if (h >= 0){
+    document.getElementById("list").innerHTML = "";
+    shown = 0;
+    appendThrough(h);
+  }
+  toast(indiaOn ? "India only on" : "India only off");
+};
 
 document.getElementById("jump").onclick = () => {
   window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
@@ -272,6 +306,7 @@ function tick(){
 
 async function boot(){
   loadUsed();
+  paintIndia();
   try {
     const r = await fetch("pool.json?h=" + Math.floor(Date.now() / 3600000), { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
