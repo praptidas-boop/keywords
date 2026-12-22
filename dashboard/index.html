@@ -364,6 +364,10 @@ document.getElementById("jump").onclick = () => {
 const CSV_URL = "https://raw.githubusercontent.com/praptidas-boop/keywords/main/collab-finder/out/latest.csv";
 const CLABEL = {dedicated:"guest-post page", strong:"invites writers", medium:"takes sponsored posts", none:"no invite found"};
 let PITCH = null, pfilter = "all", activeTab = "kw";
+const PSTORE = "ditto.pitched.v1";
+let pitched = {};
+try { pitched = JSON.parse(localStorage.getItem(PSTORE) || "{}") || {}; } catch (e) { pitched = {}; }
+function savePitched(){ try { localStorage.setItem(PSTORE, JSON.stringify(pitched)); } catch (e) {} }
 
 function parseCSV(text){
   const rows = []; let row = [], f = "", q = false;
@@ -407,8 +411,9 @@ function pitchCard(r){
   const bits = [CLABEL[r.collab] || r.collab];
   if (r.type) bits.push(r.type.replace("-", " "));
   if (r.queries_hit) bits.push(r.queries_hit + (r.queries_hit === "1" ? " keyword" : " keywords"));
-  let h = '<li class="prow" data-k="' + esc(r.domain) + '">' +
-    '<div class="top"><label style="cursor:default"><span class="kw">' +
+  const done = !!pitched[r.domain];
+  let h = '<li class="prow' + (done ? " used" : "") + '" data-k="' + esc(r.domain) + '">' +
+    '<div class="top"><label><input type="checkbox"' + (done ? " checked" : "") + '><span class="kw">' +
     '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer">' + esc(r.domain) + '</a></span></label>' +
     '<span class="tag t">' + esc(r.score) + '</span></div>' +
     '<div class="pmeta">' + esc(bits.join(" · ")) + '</div>';
@@ -426,8 +431,9 @@ function paintPitch(){
   const rows = PITCH.filter(pMatches);
   document.getElementById("plist").innerHTML = rows.map(pitchCard).join("") ||
     '<li><div class="pmeta">Nothing matches that filter in this run.</div></li>';
-  document.getElementById("pnote").textContent = rows.length + " of " + PITCH.length + " sites" +
-    (PITCH._run ? " · last run " + PITCH._run : "");
+  const done = PITCH.filter(r => pitched[r.domain]).length;
+  document.getElementById("pnote").textContent = rows.length + " of " + PITCH.length + " sites · " +
+    done + " struck off" + (PITCH._run ? " · last run " + PITCH._run : "");
 }
 
 async function loadPitch(){
@@ -450,6 +456,17 @@ document.getElementById("pfilters").addEventListener("click", e => {
   if (!b) return;
   pfilter = b.dataset.f;
   [...document.querySelectorAll("#pfilters button")].forEach(x => x.classList.toggle("on", x === b));
+  paintPitch();
+});
+
+document.getElementById("plist").addEventListener("change", e => {
+  const cb = e.target.closest('input[type=checkbox]');
+  if (!cb) return;
+  const li = cb.closest("li");
+  const k = li.dataset.k;
+  if (cb.checked) pitched[k] = 1; else delete pitched[k];
+  li.classList.toggle("used", cb.checked);
+  savePitched();
   paintPitch();
 });
 
