@@ -406,7 +406,7 @@ function pMatches(r){
 function esc(v){ return String(v || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
 
 function pitchCard(r){
-  const site = r.sample_url || ("https://" + r.domain + "/");
+  const site = "https://" + r.domain + "/";
   const pitch = r.collab_url || "";
   const bits = [CLABEL[r.collab] || r.collab];
   if (r.type) bits.push(r.type.replace("-", " "));
@@ -415,12 +415,12 @@ function pitchCard(r){
   let h = '<li class="prow' + (done ? " used" : "") + '" data-k="' + esc(r.domain) + '">' +
     '<div class="top"><label><input type="checkbox"' + (done ? " checked" : "") + '><span class="kw">' +
     '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer">' + esc(r.domain) + '</a></span></label>' +
-    '<span class="tag t">' + esc(r.score) + '</span></div>' +
+    '<button class="chip" type="button" data-copy="' + esc(site) + '">copy link</button>' +
+    '</div>' +
     '<div class="pmeta">' + esc(bits.join(" · ")) + '</div>';
   if (pitch) h += '<button class="op" type="button" data-open="' + esc(pitch) + '"><span>Page to pitch</span> <span class="s">' + esc(pitch.replace(/^https?:\/\//, "").slice(0, 46)) + '</span></button>';
   if (pitch || r.email){
     h += '<div class="pmeta" style="margin-top:6px">';
-    if (pitch) h += '<button class="chip" type="button" data-copy="' + esc(pitch) + '">copy page link</button> ';
     if (r.email) h += '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a> ' +
       '<button class="chip" type="button" data-copy="' + esc(r.email) + '">copy</button>';
     h += '</div>';
