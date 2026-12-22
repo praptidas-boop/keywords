@@ -418,9 +418,12 @@ function pitchCard(r){
     '<span class="tag t">' + esc(r.score) + '</span></div>' +
     '<div class="pmeta">' + esc(bits.join(" · ")) + '</div>';
   if (pitch) h += '<button class="op" type="button" data-open="' + esc(pitch) + '"><span>Page to pitch</span> <span class="s">' + esc(pitch.replace(/^https?:\/\//, "").slice(0, 46)) + '</span></button>';
-  if (r.email){
-    h += '<div class="pmeta" style="margin-top:6px"><a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a> ' +
-         '<button class="chip" type="button" data-copy="' + esc(r.email) + '">copy</button></div>';
+  if (pitch || r.email){
+    h += '<div class="pmeta" style="margin-top:6px">';
+    if (pitch) h += '<button class="chip" type="button" data-copy="' + esc(pitch) + '">copy page link</button> ';
+    if (r.email) h += '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a> ' +
+      '<button class="chip" type="button" data-copy="' + esc(r.email) + '">copy</button>';
+    h += '</div>';
   }
   if (r.matched_queries) h += '<div class="pmeta">found for: ' + esc(r.matched_queries.split(";").slice(0,3).join(", ")) + '</div>';
   return h + '</li>';
@@ -472,7 +475,7 @@ document.getElementById("plist").addEventListener("change", e => {
 
 document.getElementById("plist").addEventListener("click", e => {
   const c = e.target.closest("[data-copy]");
-  if (c) { copy(c.dataset.copy, "Copied " + c.dataset.copy); return; }
+  if (c) { copy(c.dataset.copy, c.dataset.copy.slice(0, 5) === "http" ? "Copied page link" : "Copied " + c.dataset.copy); return; }
   const o = e.target.closest("[data-open]");
   if (o) window.open(o.dataset.open, "_blank", "noopener");
 });
