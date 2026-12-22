@@ -219,6 +219,36 @@ def build_rows(entries, cfg=None):
     return rows
 
 
+def _num(value):
+    try:
+        return int(str(value).strip() or 0)
+    except Exception:
+        return 0
+
+
+def merge_previous(rows, path):
+    """Carry forward the sites earlier runs already found.
+
+    Each run works through a new slice of the keyword pool, so writing only this
+    run's rows would drop yesterday's sites off the page every night. Domains are
+    unique, so this run's row wins for a domain it re-found and every other domain
+    is kept as it was.
+    """
+    if not os.path.exists(path):
+        return rows
+    try:
+        with open(path, "r", encoding="utf-8-sig", newline="") as fh:
+            old = [row for row in csv.DictReader(fh) if (row.get("domain") or "").strip()]
+    except Exception:
+        return rows
+    fresh = {row["domain"] for row in rows}
+    merged = rows + [row for row in old if row["domain"] not in fresh]
+    merged.sort(key=lambda row: (-_num(row.get("score")), row.get("domain") or ""))
+    for index, row in enumerate(merged, 1):
+        row["rank"] = index
+    return merged
+
+
 def write_csv(rows, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as fh:
@@ -281,6 +311,7 @@ def run(cfg, args, log=print):
     out_path = os.path.join(args.out_dir, "collab-finder-%s.csv" % stamp)
     write_csv(rows, out_path)
     latest_path = os.path.join(args.out_dir, "latest.csv")
+    rows = merge_previous(rows, latest_path)
     write_csv(rows, latest_path)
 
     summary = {
@@ -295,6 +326,7 @@ def run(cfg, args, log=print):
         "dropped": dropped,
         "sites_checked": len(keep),
         "engines": stats,
+        "total_sites": len(rows),
         "with_guest_post_page": sum(1 for r in rows if r["collab"] == "dedicated"),
         "with_collab_mention": sum(1 for r in rows if r["collab"] in ("dedicated", "strong", "medium")),
         "output": repo_relative(out_path),
