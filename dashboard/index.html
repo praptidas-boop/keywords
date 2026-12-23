@@ -363,7 +363,10 @@ document.getElementById("jump").onclick = () => {
 // ---------------------------------------------------------------- pitch list
 const CSV_URL = "https://raw.githubusercontent.com/praptidas-boop/keywords/main/collab-finder/out/latest.csv";
 const CLABEL = {dedicated:"guest-post page", strong:"invites writers", medium:"takes sponsored posts", none:"no invite found"};
-let PITCH = null, pfilter = "all", activeTab = "kw";
+const TSTORE="ditto.view.v1";
+let SAVED={}; try{SAVED=JSON.parse(localStorage.getItem(TSTORE)||"{}")||{};}catch(e){SAVED={};}
+function saveView(){try{localStorage.setItem(TSTORE,JSON.stringify({t:activeTab,f:pfilter}));}catch(e){}}
+let PITCH = null, pfilter = SAVED.f || "all", activeTab = SAVED.t || "kw";
 const PSTORE = "ditto.pitched.v1";
 let pitched = {};
 try { pitched = JSON.parse(localStorage.getItem(PSTORE) || "{}") || {}; } catch (e) { pitched = {}; }
@@ -416,6 +419,7 @@ function pitchCard(r){
     '<div class="top"><label><input type="checkbox"' + (done ? " checked" : "") + '><span class="kw">' +
     '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer">' + esc(r.domain) + '</a></span></label>' +
     '<button class="chip" type="button" data-copy="' + esc(site) + '">copy link</button>' +
+    '<button class="chip" type="button" data-site="' + esc(r.domain) + '">site: &quot;insurance&quot;</button>' +
     '</div>' +
     '<div class="pmeta">' + esc(bits.join(" · ")) + '</div>';
   if (pitch) h += '<button class="op" type="button" data-open="' + esc(pitch) + '"><span>Page to pitch</span> <span class="s">' + esc(pitch.replace(/^https?:\/\//, "").slice(0, 46)) + '</span></button>';
@@ -458,6 +462,7 @@ document.getElementById("pfilters").addEventListener("click", e => {
   const b = e.target.closest("button[data-f]");
   if (!b) return;
   pfilter = b.dataset.f;
+  saveView();
   [...document.querySelectorAll("#pfilters button")].forEach(x => x.classList.toggle("on", x === b));
   paintPitch();
 });
@@ -477,12 +482,15 @@ document.getElementById("plist").addEventListener("click", e => {
   const c = e.target.closest("[data-copy]");
   if (c) { copy(c.dataset.copy, c.dataset.copy.slice(0, 5) === "http" ? "Copied page link" : "Copied " + c.dataset.copy); return; }
   const o = e.target.closest("[data-open]");
-  if (o) window.open(o.dataset.open, "_blank", "noopener");
+  if (o) { window.open(o.dataset.open, "_blank", "noopener"); return; }
+  const st = e.target.closest("[data-site]");
+  if (st) { const q = "site:" + st.dataset.site + ' "insurance"'; window.open("https://www.google.com/search?q=" + encodeURIComponent(q), "_blank", "noopener"); copy(q, "Copied " + q); }
 });
 
 function showTab(t){
   const kw = t === "kw";
   activeTab = t;
+  saveView();
   const subEl = document.getElementById("sub");
   if (!kw){
     subEl.dataset.kw = subEl.dataset.kw || subEl.textContent;
@@ -515,6 +523,8 @@ function tick(){
 async function boot(){
   loadUsed();
   paintIndia();
+  [...document.querySelectorAll("#pfilters button")].forEach(x => x.classList.toggle("on", x.dataset.f === pfilter));
+  if (activeTab !== "kw") showTab(activeTab);
   try {
     const r = await fetch("pool.json?h=" + Math.floor(Date.now() / 3600000), { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
