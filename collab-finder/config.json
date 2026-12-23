@@ -2,8 +2,8 @@
   "country": "in",
   "language": "en",
   "results_per_query": 30,
-  "max_queries": 60,
-  "max_domains": 150,
+  "max_queries": 90,
+  "max_domains": 220,
   "workers": 8,
   "request_delay_seconds": 1.0,
   "cache_ttl_hours": 168,
@@ -22,5 +22,8 @@
     "https://searxng.world"
   ],
   "india_only": true,
-  "require_topic": true
+  "require_topic": true,
+  "discovery_queries": true,
+  "traffic_enabled": true,
+  "traffic_min_rank": 300000
 }

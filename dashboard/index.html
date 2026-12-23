@@ -131,6 +131,7 @@
         <button type="button" data-f="mail">Has email</button>
         <button type="button" data-f="news">News</button>
         <button type="button" data-f="blog">Blogs</button>
+        <button type="button" data-f="traffic">15k+ traffic</button>
       </div>
       <div class="fnote" id="pnote" style="margin-top:8px"></div>
     </div>
@@ -404,6 +405,7 @@ function pMatches(r){
   if (pfilter === "mail") return !!r.email;
   if (pfilter === "news") return (r.type || "") === "news";
   if (pfilter === "blog") return (r.type || "") !== "news";
+  if (pfilter === "traffic") return (r.traffic || "") === "1";
   return true;
 }
 
@@ -415,6 +417,7 @@ function pitchCard(r){
   const bits = [CLABEL[r.collab] || r.collab];
   if (r.type) bits.push(r.type.replace("-", " "));
   if (r.queries_hit) bits.push(r.queries_hit + (r.queries_hit === "1" ? " keyword" : " keywords"));
+  bits.push(r.tranco ? "tranco #" + Number(r.tranco).toLocaleString("en-IN") : "no tranco rank");
   const done = !!pitched[r.domain];
   let h = '<li class="prow' + (done ? " used" : "") + '" data-k="' + esc(r.domain) + '">' +
     '<div class="top"><label><input type="checkbox"' + (done ? " checked" : "") + '><span class="kw">' +
@@ -440,8 +443,9 @@ function paintPitch(){
   document.getElementById("plist").innerHTML = rows.map(pitchCard).join("") ||
     '<li><div class="pmeta">Nothing matches that filter in this run.</div></li>';
   const done = PITCH.filter(r => pitched[r.domain]).length;
+  const big = PITCH.filter(r => (r.traffic || "") === "1").length;
   document.getElementById("pnote").textContent = rows.length + " of " + PITCH.length + " sites · " +
-    done + " struck off" + (PITCH._run ? " · last run " + PITCH._run : "");
+    done + " struck off · " + big + " in the 15k+ band" + (PITCH._run ? " · last run " + PITCH._run : "");
 }
 
 async function loadPitch(){

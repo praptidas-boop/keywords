@@ -18,6 +18,7 @@ import io
 import json
 import os
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -162,12 +163,20 @@ def selftest():
     writer = csv.DictWriter(buffer, fieldnames=pipeline.CSV_FIELDS, extrasaction="ignore")
     writer.writeheader()
     writer.writerows(rows)
-    check("csv header is stable", buffer.getvalue().splitlines()[0].startswith("rank,domain,score,collab"))
+    check("csv header is stable", buffer.getvalue().splitlines()[0].startswith("rank,domain,score,tranco,traffic,collab"))
 
     keywords = pipeline.load_keywords(os.path.join(HERE, "keywords.csv"))
     check("keyword file loads", len(keywords) >= 10, "%d keywords" % len(keywords))
     queries = pipeline.build_queries(keywords, {"max_queries": 500, "footprint_queries": True}, None, lambda *a: None)
     check("footprint queries are added", any(q["kind"] == "footprint" for q in queries), len(queries))
+    check("blog and news discovery queries are added",
+          any(q["kind"] == "discovery" for q in queries),
+          sum(1 for q in queries if q["kind"] == "discovery"))
+    stamped = pipeline.annotate_traffic([{"domain": "thequint.com"}, {"domain": "tiny.example"}],
+                                        {"traffic_enabled": False, "traffic_min_rank": 300000},
+                                        types.SimpleNamespace(root="/tmp"), lambda *a: None)
+    check("traffic is blank when the list cannot be read",
+          stamped[0]["traffic"] == "" and stamped[0]["tranco"] == "")
 
     # --- the live keyword pool
     pooled = pool.decode(FIXTURE_POOL, min_entries=2)

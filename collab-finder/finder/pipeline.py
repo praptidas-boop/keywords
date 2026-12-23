@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import csv
 import datetime
+import io
 import json
 import os
 import re
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 from . import analyze, pool, report, search, signals
@@ -33,7 +35,7 @@ CATEGORY_PHRASE = {
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CSV_FIELDS = [
-    "rank", "domain", "score", "collab", "collab_url", "email", "type",
+    "rank", "domain", "score", "tranco", "traffic", "collab", "collab_url", "email", "type",
     "queries_hit", "matched_queries", "sample_url", "sample_title", "engine", "checked_at",
 ]
 
@@ -67,14 +69,22 @@ def build_queries(keywords, cfg, cache, log):
 
     # Footprints go in first: they find the best hits, so a full keyword slice
     # must not push them past the query budget.
+    categories = sorted({item["category"] for item in keywords})
     if cfg.get("footprint_queries", True):
-        categories = sorted({item["category"] for item in keywords})
         for category in categories:
             phrase = CATEGORY_PHRASE.get(category, category)
             add('"write for us" %s' % phrase, "footprint", "", category)
             add('"write for us" %s india' % phrase, "footprint", "", category)
             add('"guest post" %s india' % phrase, "footprint", "", category)
             add('%s "submit a guest post"' % phrase, "footprint", "", category)
+
+    # Blogs and news sites that write about the topic but never advertise a
+    # guest-post page. Harder to convert, but this is where the traffic is.
+    if cfg.get("discovery_queries", True):
+        for category in categories:
+            phrase = CATEGORY_PHRASE.get(category, category)
+            add('%s blog india' % phrase, "discovery", "", category)
+            add('%s news india' % phrase, "discovery", "", category)
 
     for item in keywords:
         add(item["keyword"], "keyword", item["keyword"], item["category"])
@@ -249,6 +259,75 @@ def merge_previous(rows, path):
     return merged
 
 
+TRANCO_URL = "https://tranco-list.eu/top-1m.csv.zip"
+
+
+def _tranco_zip(cache, log):
+    """Today's Tranco top-1M list. Free, no key, one download a day."""
+    day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    path = os.path.join(cache.root, "tranco-%s.zip" % day)
+    if os.path.exists(path) and os.path.getsize(path) > 1000000:
+        return path
+    import urllib.request
+    request = urllib.request.Request(TRANCO_URL, headers={"User-Agent": "collab-finder/1.0"})
+    with urllib.request.urlopen(request, timeout=180) as response:
+        blob = response.read()
+    if len(blob) < 1000000:
+        raise ValueError("short download (%d bytes)" % len(blob))
+    with open(path, "wb") as fh:
+        fh.write(blob)
+    for name in os.listdir(cache.root):
+        if name.startswith("tranco-") and name != os.path.basename(path):
+            try:
+                os.remove(os.path.join(cache.root, name))
+            except OSError:
+                pass
+    log("traffic: pulled today's Tranco list (%.1f MB)" % (len(blob) / 1048576.0))
+    return path
+
+
+def load_tranco(cache, log=print):
+    """domain -> global rank, for the million domains Tranco tracks."""
+    ranks = {}
+    with zipfile.ZipFile(_tranco_zip(cache, log)) as archive:
+        member = archive.namelist()[0]
+        with archive.open(member) as fh:
+            for line in io.TextIOWrapper(fh, encoding="utf-8"):
+                parts = line.strip().split(",")
+                if len(parts) >= 2:
+                    try:
+                        ranks[parts[1].lower()] = int(parts[0])
+                    except ValueError:
+                        continue
+    return ranks
+
+
+def annotate_traffic(rows, cfg, cache, log=print):
+    """Stamp every row with its Tranco rank, and flag the ones above the cut.
+
+    Tranco is a rank, not a visit count, so the flag answers "is this site big
+    enough to bother with", not "how many visits does it get". A domain that is
+    not in the top million is not doing 15k visits a month; one inside the top
+    300k almost certainly is. The cut is traffic_min_rank in config.json.
+    """
+    ranks = {}
+    if cfg.get("traffic_enabled", True):
+        try:
+            ranks = load_tranco(cache, log)
+        except Exception as exc:
+            log("traffic: skipped this run (%s)" % exc)
+    cut = int(cfg.get("traffic_min_rank", 300000))
+    hits = 0
+    for row in rows:
+        rank = ranks.get((row.get("domain") or "").strip().lower())
+        row["tranco"] = rank or ""
+        row["traffic"] = "1" if (rank and rank <= cut) else ""
+        if row["traffic"]:
+            hits += 1
+    log("traffic: %d of %d sites are inside the global top %d" % (hits, len(rows), cut))
+    return rows
+
+
 def write_csv(rows, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as fh:
@@ -309,9 +388,10 @@ def run(cfg, args, log=print):
 
     stamp = datetime.datetime.now().strftime("%Y-%m-%d")
     out_path = os.path.join(args.out_dir, "collab-finder-%s.csv" % stamp)
-    write_csv(rows, out_path)
     latest_path = os.path.join(args.out_dir, "latest.csv")
     rows = merge_previous(rows, latest_path)
+    rows = annotate_traffic(rows, cfg, cache, log)
+    write_csv(rows, out_path)
     write_csv(rows, latest_path)
 
     summary = {
