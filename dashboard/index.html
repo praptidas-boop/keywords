@@ -65,6 +65,7 @@
   .filters{display:none;margin-top:10px;padding:10px;border:1px solid var(--line);
     border-radius:10px;background:var(--card)}
   .filters.open{display:block}
+  #pitchview>.filters{position:sticky;z-index:4;background:var(--bg)}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .tabs{display:flex;gap:6px;margin-top:10px}
   .tabs button{padding:5px 13px;font-size:12px;border-radius:8px}
@@ -504,8 +505,11 @@ function showTab(t){
   document.getElementById("list").style.display = kw ? "" : "none";
   document.getElementById("foot").style.display = kw ? "" : "none";
   document.getElementById("pitchview").hidden = kw;
+  syncSticky();
   if (!kw) loadPitch();
 }
+function syncSticky(){const h=document.querySelector("header").offsetHeight;const f=document.querySelector("#pitchview>.filters");if(f)f.style.top=h+"px";}
+window.addEventListener("resize", syncSticky);
 document.querySelectorAll(".tab").forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
 
 function tick(){
@@ -524,7 +528,7 @@ async function boot(){
   loadUsed();
   paintIndia();
   [...document.querySelectorAll("#pfilters button")].forEach(x => x.classList.toggle("on", x.dataset.f === pfilter));
-  if (activeTab !== "kw") showTab(activeTab);
+  if (activeTab !== "kw") showTab(activeTab); else syncSticky();
   try {
     const r = await fetch("pool.json?h=" + Math.floor(Date.now() / 3600000), { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
